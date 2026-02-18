@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ZOTCHIM</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+    <style>
+        :root {
+            --bg: #000000; --panel: #111111; --header: rgba(0, 0, 0, 0.9);
+            --my-msg: #1a1a1a; --bot-msg: #222222; --text: #ffffff;
+            --text-dim: #777777; --accent: #ffffff; --border: #222222; --blur: blur(10px);
+            --radius: 18px; --editor-bg: #000000; --danger: #ff4444;
+            --msg-bg: #1a1a1a;
+        }
+
+        [data-theme="light"] {
+            --bg: #f2f2f7; --panel: #ffffff; --header: rgba(242, 242, 247, 0.9);
+            --my-msg: #000000; --bot-msg: #e5e5ea; --text: #000000;
+            --text-dim: #8e8e93; --accent: #000000; --border: #d1d1d6;
+            --editor-bg: #1c1c1e;
+            --msg-bg: #e5e5ea;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; }
+        input, textarea { user-select: text !important; -webkit-user-select: text !important; }
+        body, html { background: var(--bg); height: 100%; width: 100%; overflow: hidden; color: var(--text); transition: background 0.3s; }
+
+        .btn, .setting-item, .chat-item, .mode-option, header span { transition: transform 0.1s ease; }
+        .btn:active, .setting-item:active, .chat-item:active, .mode-option:active { transform: scale(0.96); opacity: 0.8; }
+
+        #custom-alert { position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-100px); background: var(--panel); border: 1px solid var(--border); padding: 15px 25px; border-radius: 15px; z-index: 99999; transition: 0.4s cubic-bezier(0.18, 0.89, 0.32, 1.28); box-shadow: 0 10px 30px rgba(0,0,0,0.5); display: flex; align-items: center; gap: 10px; min-width: 280px; }
+        #custom-alert.active { transform: translateX(-50%) translateY(0); }
+
+        #modal-confirm { position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 90000; display: none; align-items: center; justify-content: center; backdrop-filter: blur(5px); }
+        .modal-box { background: var(--panel); width: 85%; max-width: 320px; border-radius: 25px; padding: 25px; text-align: center; border: 1px solid var(--border); }
+
+        #confirm-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.95); z-index: 12000; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px; color: #fff; }
+        #confirm-preview { width: 220px; height: 220px; border-radius: var(--radius); border: 2px solid #333; background-size: cover; background-position: center; margin-bottom: 30px; }
+        
+        #cropper-modal { position: fixed; inset: 0; background: var(--editor-bg); z-index: 10000; display: none; flex-direction: column; }
+        .cropper-header { height: 65px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; color: white; border-bottom: 1px solid rgba(255,255,255,0.1); }
+        .cropper-body { flex: 1; background: #000; position: relative; overflow: hidden; }
+        
+        .full-screen { position: fixed; inset: 0; background: var(--bg); z-index: 2000; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 30px; text-align: center; overflow-y: auto; }
+        .hidden { display: none !important; }
+        .auth-input { padding: 16px; border-radius: 14px; border: 1px solid var(--border); background: var(--panel); color: var(--text); width: 100%; max-width: 300px; margin-bottom: 15px; outline: none; font-size: 16px; text-align: center; }
+
+        .btn { padding: 14px 28px; border: none; border-radius: 14px; font-weight: 600; cursor: pointer; font-size: 14px; outline: none; }
+        .btn-primary { background: var(--text); color: var(--bg); }
+        .btn-outline { background: transparent; color: var(--text); border: 1px solid var(--border); }
+        .btn-outline.active { background: var(--text); color: var(--bg); }
+
+        #app { display: none; width: 100%; height: 100%; position: relative; }
+        
+        .sidebar { position: absolute; left: -100%; top: 0; bottom: 0; width: 280px; background: var(--panel); z-index: 1000; transition: 0.3s ease; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+        .sidebar.active { left: 0; }
+        .sidebar-header { padding: 25px 20px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; align-items: flex-start; flex-shrink: 0; }
+        
+        #pull-archive-trigger { height: 0; overflow: hidden; transition: 0.3s; background: rgba(255,255,255,0.03); }
+        #pull-archive-trigger.ready { height: auto; padding-bottom: 5px; }
+
+        .chat-list-wrapper { flex: 1; overflow-y: auto; overscroll-behavior: contain; position: relative; }
+        .chat-list { padding: 10px; }
+        .chat-item { display: flex; align-items: center; padding: 12px; border-radius: 15px; cursor: pointer; margin-bottom: 8px; user-select: none; position: relative; justify-content: space-between; }
+        .chat-item-content { display: flex; align-items: center; overflow: hidden; }
+        .chat-item.active { background: var(--bg); border: 1px solid var(--border); }
+
+        .unread-badge { background: #ff3b30; color: white; border-radius: 50%; min-width: 20px; height: 20px; padding: 0 6px; font-size: 11px; font-weight: bold; display: flex; align-items: center; justify-content: center; margin-left: 10px; }
+
+        header { height: 65px; background: var(--header); backdrop-filter: var(--blur); display: flex; align-items: center; padding: 0 15px; border-bottom: 1px solid var(--border); justify-content: space-between; position: sticky; top: 0; z-index: 100; }
+        #chat-history { height: calc(100% - 145px); overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 12px; }
+
+        .reply-box { background: rgba(255,255,255,0.1); border-left: 3px solid var(--accent); padding: 5px 10px; border-radius: 8px; font-size: 12px; margin-bottom: 8px; opacity: 0.8; }
+
+        .msg-container { display: flex; align-items: flex-end; width: 100%; gap: 8px; }
+        .msg-container.outgoing { flex-direction: row-reverse; }
+        .message { max-width: 75%; padding: 12px 14px 22px 14px; border-radius: 20px; font-size: 15px; position: relative; word-wrap: break-word; background: var(--msg-bg); }
+        .incoming .message { background: var(--bot-msg); color: var(--text); border-bottom-left-radius: 4px; border: 1px solid var(--border); }
+        .outgoing .message { background: var(--my-msg); color: #fff; border-bottom-right-radius: 4px; border: 1px solid var(--border); }
+        .msg-meta { position: absolute; bottom: 6px; right: 12px; font-size: 10px; opacity: 0.4; }
+        
+        .msg-av { width: 38px; height: 38px; border-radius: 12px; background-size: cover; background-position: center; background-color: var(--panel); flex-shrink: 0; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 600; line-height: 0; }
+
+        #reply-preview-bar { background: var(--panel); padding: 10px 15px; border-top: 1px solid var(--border); display: none; align-items: center; justify-content: space-between; gap: 10px; }
+        #reply-preview-bar span { font-size: 12px; opacity: 0.7; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 70%; }
+
+        .input-bar-container { position: sticky; bottom: 0; width: 100%; }
+        .input-bar { height: 80px; background: var(--bg); display: flex; align-items: center; padding: 0 15px; gap: 10px; border-top: 1px solid var(--border); }
+        .input-bar input { flex: 1; background: var(--panel); border: 1px solid var(--border); border-radius: 15px; padding: 14px 18px; color: var(--text); outline: none; }
+
+        #settings-modal { position: absolute; top: 70px; right: 15px; width: 240px; background: var(--panel); border: 1px solid var(--border); border-radius: 18px; display: none; z-index: 1100; padding: 8px; }
+        .setting-item { padding: 12px; cursor: pointer; font-size: 14px; border-radius: 10px; }
+
+        #mode-drawer { position: fixed; bottom: -110%; left: 0; right: 0; background: var(--panel); border-top: 1px solid var(--border); border-radius: 30px 30px 0 0; z-index: 5000; padding: 25px; transition: 0.4s; }
+        #mode-drawer.active { bottom: 0; }
+        .mode-option { padding: 20px; border-radius: 20px; border: 1px solid var(--border); margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; font-weight: 600; background: var(--bg); }
+        .mode-option.active { border-color: var(--text); background: var(--panel); color: var(--accent); }
+
+        #profile-settings-modal, #user-profile-view { position: fixed; inset: 0; background: var(--bg); z-index: 3000; display: none; flex-direction: column; padding: 30px; overflow-y: auto;}
+        
+        .modal-grid-header { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; width: 100%; margin-bottom: 30px; }
+        .modal-grid-header b { text-align: center; font-size: 18px; }
+        
+        .admin-badge { background: #ff4444; color: white; font-size: 10px; padding: 3px 8px; border-radius: 6px; margin-left: 8px; vertical-align: middle; display: none; }
+
+        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); display: none; z-index: 900; }
+        .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+        #status-sub { font-size: 11px; color: #00d415; }
+
+        .search-container { width: 100%; padding: 0 15px; height: 0; overflow: hidden; transition: 0.3s; }
+        .search-container.active { height: 60px; margin-top: 10px; }
+        .search-bar { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; display: flex; align-items: center; padding: 0 10px; }
+        .search-bar input { background: transparent; border: none; padding: 10px; color: var(--text); outline: none; flex: 1; font-size: 14px; }
+    </style>
+</head>
+<body data-theme="dark">
+
+<div id="custom-alert">
+    <span id="alert-icon">⚠️</span>
+    <span id="alert-text">Сообщение</span>
+</div>
+
+<div id="modal-confirm">
+    <div class="modal-box">
+        <h3 id="confirm-title" style="margin-bottom: 15px;">Вы уверены?</h3>
+        <p id="confirm-desc" style="font-size: 14px; color: var(--text-dim); margin-bottom: 15px;">Это действие нельзя будет отменить.</p>
+        <div id="confirm-extra-content"></div>
+        <div style="display:flex; gap:10px;">
+            <button class="btn btn-outline" style="flex:1" onclick="closeConfirm()">Отмена</button>
+            <button class="btn btn-primary" id="confirm-action-btn" style="flex:1">Да</button>
+        </div>
+    </div>
+</div>
+
+<div id="mode-drawer">
+    <div style="width: 40px; height: 5px; background: var(--border); border-radius: 10px; margin: 0 auto 20px;"></div>
+    <h3 style="margin-bottom: 25px; text-align: center;">ВЫБОР ХАРАКТЕРА</h3>
+    <div id="mode-options-list"></div>
+    <button class="btn btn-outline" style="width:100%;" onclick="closeModeDrawer()">Отмена</button>
+</div>
+
+<div id="step-auth-main" class="full-screen">
+    <h1 style="letter-spacing: 4px; font-weight: 900; margin-bottom: 40px;">ZOTCHIM</h1>
+    <div style="display:flex; flex-direction:column; gap:15px; width:100%; max-width:300px;">
+        <button class="btn btn-primary" onclick="showAuthScreen('login')">Войти</button>
+        <button class="btn btn-outline" onclick="showAuthScreen('reg')">Регистрация</button>
+    </div>
+</div>
+
+<div id="step-auth-input" class="full-screen hidden">
+    <h2 id="auth-title" style="margin-bottom: 25px;">Вход</h2>
+    <input type="text" id="auth-user" class="auth-input" placeholder="Username (English)">
+    <input type="password" id="auth-pass" class="auth-input" placeholder="Пароль">
+    <div style="display:flex; gap:10px; width:100%; max-width:300px;">
+        <button class="btn btn-outline" style="flex:1;" onclick="backToMainAuth()">Назад</button>
+        <button class="btn btn-primary" style="flex:1;" onclick="processAuth()">Далее</button>
+    </div>
+</div>
+
+<div id="step-reg-details" class="full-screen hidden">
+    <h2 style="margin-bottom: 20px;">О вас</h2>
+    <input type="text" id="reg-name" class="auth-input" placeholder="Ваше Имя (для ботов)">
+    <input type="date" id="reg-birth" class="auth-input">
+    <div style="display:flex; gap:10px; margin-bottom:20px; width:300px;">
+        <button class="btn btn-outline active" id="g-male" onclick="setGender('male')" style="flex:1">Парень</button>
+        <button class="btn btn-outline" id="g-female" onclick="setGender('female')" style="flex:1">Девушка</button>
+    </div>
+    <button class="btn btn-primary" onclick="goToStepPhoto()">Продолжить</button>
+</div>
+
+<div id="step-photo" class="full-screen hidden">
+    <div id="preview-av" class="msg-av" style="width:110px; height:110px; font-size:48px; margin-bottom:25px; border-radius:35px;">?</div>
+    <h2 id="welcome-text" style="margin-bottom: 15px;">Имя</h2>
+    <label class="btn btn-primary" style="margin-bottom: 12px;"> Выбрать фото
+        <input type="file" accept="image/*" style="display:none" onchange="startCropping(this, 'user')">
+    </label>
+    <button class="btn btn-outline" onclick="finishRegistration()">Пропустить</button>
+</div>
+
+<div id="app">
+    <div class="overlay" id="overlay" onclick="closeAllMenus()"></div>
+    <div class="sidebar" id="sidebar">
+        <div class="sidebar-header">
+            <div style="display:flex; justify-content:space-between; width:100%; align-items:center; margin-bottom:15px;">
+                <div id="side-av" class="msg-av" style="width:50px; height:50px; border-radius:15px; font-size:20px;">?</div>
+                <div style="display:flex; gap:10px;">
+                    <span onclick="toggleSearch()" style="font-size:20px; cursor:pointer; padding:5px;">🔎</span>
+                    <span onclick="openProfileSettings()" style="font-size:20px; cursor:pointer; padding:5px;">⚙️</span>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center;">
+                <b id="side-name" style="font-size:20px;">User</b>
+                <span id="side-admin-badge" class="admin-badge">Admin</span>
+            </div>
+        </div>
+        
+        <div class="search-container" id="search-container">
+            <div class="search-bar">
+                <input type="text" id="search-input" placeholder="@username" onkeypress="if(event.key==='Enter') searchUser()">
+                <span onclick="searchUser()" style="cursor:pointer">➔</span>
+            </div>
+        </div>
+
+        <div class="chat-list-wrapper" id="chat-list-scroll">
+            <div id="pull-archive-trigger">
+                <div class="chat-item" onclick="openArchiveView()">
+                    <div class="chat-item-content">
+                        <div class="msg-av" style="margin-right:12px; background: transparent; border:none;">📂</div>
+                        <div><b>Архив</b><br><span style="font-size:11px; opacity:0.6">Скрытые чаты</span></div>
+                    </div>
+                </div>
+                <div id="admin-support-item" class="chat-item hidden" onclick="openSupportArchive()">
+                    <div class="chat-item-content">
+                        <div class="msg-av" style="margin-right:12px; background: transparent; border:none;">💪</div>
+                        <div><b>Поддержка</b><br><span style="font-size:11px; opacity:0.6">Тикеты пользователей</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chat-list" id="main-chat-list"></div>
+
+            <div class="chat-list hidden" id="archive-chat-list">
+                <div class="chat-item" onclick="closeArchiveView()">
+                    <div class="chat-item-content">
+                        <div class="msg-av" style="margin-right:12px; background: transparent; border:none;">↩</div>
+                        <div><b>Назад</b><br><span style="font-size:11px; opacity:0.6">Вернуться к списку</span></div>
+                    </div>
+                </div>
+                <div class="chat-item" id="chat-item-bot" onclick="switchChat('bot')">
+                    <div class="chat-item-content">
+                        <div class="msg-av" id="list-av-bot" style="margin-right:12px">🧔‍♂️</div>
+                        <div><b>Отчим</b><br><span style="font-size:11px; opacity:0.6" id="list-status-bot">Режим: Экстрим</span></div>
+                    </div>
+                </div>
+                <div class="chat-item" id="chat-item-mom" onclick="switchChat('mom')">
+                    <div class="chat-item-content">
+                        <div class="msg-av" id="list-av-mom" style="margin-right:12px">👩</div>
+                        <div><b>Мать</b><br><span style="font-size:11px; opacity:0.6" id="list-status-mom">Режим: Мягкая</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="chat-list hidden" id="support-chat-list"></div>
+        </div>
+    </div>
+    <header>
+        <div style="display: flex; align-items: center; gap: 15px;">
+            <span onclick="toggleSidebar()" style="font-size:24px; cursor:pointer; padding:5px;">☰</span>
+            <div><b id="header-name">Поддержка</b><br><span id="status-sub">в сети</span></div>
+        </div>
+        <span id="header-settings-btn" onclick="toggleSettings(event)" style="font-size:22px; cursor:pointer; padding:5px; display:none;">⚙️</span>
+    </header>
+    <div id="settings-modal"></div>
+    <div id="chat-history"></div>
+    
+    <div class="input-bar-container">
+        <div id="reply-preview-bar">
+            <span id="reply-preview-text">Текст ответа...</span>
+            <div style="display:flex; gap:15px;">
+                <span id="del-msg-btn" style="color:var(--danger); cursor:pointer; font-weight:bold;">УДАЛИТЬ</span>
+                <span onclick="cancelReply()" style="cursor:pointer; font-size:18px;">✕</span>
+            </div>
+        </div>
+        <div class="input-bar">
+            <input type="text" id="msg-input" placeholder="Написать..." autocomplete="off">
+            <button class="btn btn-primary" onclick="handleSend()">➤</button>
+        </div>
+    </div>
+</div>
+
+<div id="user-profile-view">
+    <div class="modal-grid-header">
+        <span onclick="closeUserProfile()" style="font-size:30px; cursor:pointer;">✕</span>
+        <b>Профиль</b>
+        <span></span>
+    </div>
+    <div style="display:flex; flex-direction:column; align-items:center; gap:20px;">
+        <div id="view-av" class="msg-av" style="width:120px; height:120px; border-radius:40px; font-size:50px;">?</div>
+        <div style="text-align: center;">
+            <h1 id="view-name" style="font-size: 28px; font-weight: 800;">Name</h1>
+            <p id="view-username" style="font-size: 16px; color: var(--text-dim); margin-top: 4px;">@username</p>
+        </div>
+        
+        <div id="admin-profile-controls" class="hidden" style="width:100%; display:flex; flex-direction:column; gap:10px;">
+            <button class="btn btn-outline" onclick="adminEditUser()">✍️ Изменить данные</button>
+            <button class="btn btn-outline" onclick="adminShowAccountInfo()">📋 Расширенная информация</button>
+            <button class="btn btn-outline" style="color:var(--danger); border-color:var(--danger)" onclick="adminDeleteAccount()">🗑 Удалить аккаунт</button>
+        </div>
+
+        <button class="btn btn-primary" id="friend-action-btn" style="width:200px; border-radius:20px; margin-top:10px;">Загрузка...</button>
+        
+        <div style="width:100%; background: var(--panel); border-radius:20px; padding:20px; margin-top:20px; border: 1px solid var(--border);">
+            <p style="margin-bottom:10px; opacity:0.6; font-size:12px;">ДАННЫЕ</p>
+            <p id="view-gender" style="font-size:16px; margin-bottom:10px;">Пол: </p>
+            <p id="view-birth" style="font-size:16px;">Дата рождения: </p>
+        </div>
+    </div>
+</div>
+
+<div id="profile-settings-modal">
+    <div class="modal-grid-header">
+        <span onclick="closeProfileSettings()" style="font-size:30px; cursor:pointer;">✕</span>
+        <b>Настройки</b>
+        <span id="save-profile-btn" onclick="saveProfileChanges()" style="color: #007aff; font-weight:700; cursor:pointer;">Готово</span>
+    </div>
+    <div style="display:flex; flex-direction:column; align-items:center; gap:20px;">
+        <label><div id="edit-av-preview" class="msg-av" style="width:110px; height:110px; border-radius:35px; font-size:48px;">?</div><input type="file" accept="image/*" style="display:none" onchange="startCropping(this, 'user')"></label>
+        <div style="text-align: center;"><h1 id="edit-name-display" style="font-size: 28px; font-weight: 800;">Name</h1><p id="edit-username-display" style="font-size: 15px; color: var(--text-dim); margin-top: 2px;">@username</p></div>
+        <div style="width:100%;"><input type="date" id="edit-birth-input" class="auth-input" style="width:100%; text-align: left;"><div style="display:flex; gap:10px; margin-bottom:20px; width:100%;"><button class="btn btn-outline" id="eg-male" onclick="setGender('male')" style="flex:1">Парень</button><button class="btn btn-outline" id="eg-female" onclick="setGender('female')" style="flex:1">Девушка</button></div><button class="btn btn-outline" onclick="toggleTheme()" style="width:100%; margin-top:10px;">🌓 Сменить тему</button></div>
+        <div style="width:100%; display:flex; flex-direction:column; gap:10px;"><button class="btn btn-outline" style="width:100%;" onclick="requestLogout()">Выйти из аккаунта</button><button class="btn btn-outline" id="delete-self-btn" style="width:100%; color: var(--danger); border: none;" onclick="requestDeleteAccount()">Удалить аккаунт</button></div>
+    </div>
+</div>
+<div id="cropper-modal"><div class="cropper-header"><button class="btn btn-outline" onclick="closeCropper()">Отмена</button><b>ОБРЕЗКА</b><button class="btn btn-primary" onclick="preConfirm()">Готово</button></div><div class="cropper-body"><img id="cropper-img" src=""></div></div>
+<div id="confirm-modal"><div id="confirm-preview"></div><div style="display:flex; gap:15px; width:100%; max-width:300px;"><button class="btn btn-outline" style="flex:1" onclick="backToCrop()">Назад</button><button class="btn btn-primary" style="flex:1" onclick="finalizePhoto()">Готово</button></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+<script>
+    const API_KEY = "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";
+    const MODEL = "deepseek/deepseek-chat";
+    const JSONBIN_KEY = "$2a$10$JjU1VYZ.Ia9Ih.S5vgZAr.ge/dUk/Vi9poO4Z4Ukz1CyJP42aBWdi"; 
+    const BIN_ID = "6994ef31ae596e708f32c2e3"; 
+
+    let currentUsername = "", authMode = "", userPass = "", userName = "", userPhoto = "", userBirth = "", userGender = "male";
+    let currentChat = 'support', botMode = 3, momMode = 1, botPhoto = "", momPhoto = "";
+    let friends = [], friendRequests = [];
+    let chatData = { 
+        'support': { name: 'Поддержка Zotchim', avatar: '🛡️', messages: [{text: "Мы всегда рады помочь!", type: "incoming", time: "сейчас"}], type: 'support', unread: 0 },
+        'bot': { name: 'Отчим', avatar: '🧔‍♂️', messages: [], type: 'bot' }, 
+        'mom': { name: 'Мать', avatar: '👩', messages: [], type: 'bot' } 
+    };
+    let cropper, cropTarget = "", tempResult = "";
+    let viewingUser = null;
+    let longPressTimer;
+    let replyToMsg = null;
+    let replyToIndex = -1;
+
+    const botModes = {
+        1: { prompt: "Ты добрый отчим. БЕЗ МАТА.", first: "Привет! Как дела?", status: "Добрый", icon: "😊" },
+        2: { prompt: "Ты обычный отчим. БЕЗ МАТА.", first: "Что хотел?", status: "Обычный", icon: "😐" },
+        3: { prompt: "Ты агрессивный отчим. БЕЗ МАТА.", first: "Чё надо, бестолочь?", status: "Экстрим", icon: "👺" }
+    };
+    const momModes = {
+        1: { prompt: "Ты любящая мама. БЕЗ МАТА.", first: "Солнышко, ты как?", status: "Мягкая", icon: "❤️" },
+        2: { prompt: "Ты строгая мама. БЕЗ МАТА И КАПСА.", first: "Почему не занят делом?", status: "Строгая", icon: "🧐" }
+    };
+
+    const chatScroll = document.getElementById('chat-list-scroll');
+    const pullTrigger = document.getElementById('pull-archive-trigger');
+    const mainList = document.getElementById('main-chat-list');
+    const archiveList = document.getElementById('archive-chat-list');
+    const supportList = document.getElementById('support-chat-list');
+    let startY = 0;
+
+    chatScroll.addEventListener('touchstart', (e) => startY = e.touches[0].pageY, {passive: true});
+    chatScroll.addEventListener('touchmove', (e) => {
+        if (archiveList.classList.contains('hidden') && supportList.classList.contains('hidden')) {
+            const diff = e.touches[0].pageY - startY;
+            if (chatScroll.scrollTop <= 0 && diff > 70) pullTrigger.classList.add('ready');
+            if (diff < -20) pullTrigger.classList.remove('ready');
+        }
+    }, {passive: true});
+
+    function openArchiveView() { mainList.classList.add('hidden'); supportList.classList.add('hidden'); pullTrigger.classList.remove('ready'); archiveList.classList.remove('hidden'); }
+    function openSupportArchive() { mainList.classList.add('hidden'); archiveList.classList.add('hidden'); pullTrigger.classList.remove('ready'); supportList.classList.remove('hidden'); renderSupportList(); }
+    function closeArchiveView() { archiveList.classList.add('hidden'); supportList.classList.add('hidden'); mainList.classList.remove('hidden'); }
+    function closeAllMenus() { document.getElementById('sidebar').classList.remove('active'); document.getElementById('settings-modal').style.display = 'none'; document.getElementById('overlay').style.display = 'none'; document.getElementById('mode-drawer').classList.remove('active'); pullTrigger.classList.remove('ready'); }
+
+    window.onload = async () => {
+        if ("Notification" in window) Notification.requestPermission();
+        const logged = localStorage.getItem('z_logged_user');
+        if (logged) {
+            await loadData(logged);
+            document.getElementById('step-auth-main').classList.add('hidden');
+            document.getElementById('app').style.display = 'block';
+            updateUI();
+            switchChat('support'); 
+            setInterval(syncMessages, 4000);
+        }
+    };
+
+    function showAlert(text, icon = "⚠️") { const el = document.getElementById('custom-alert'); document.getElementById('alert-text').innerText = text; document.getElementById('alert-icon').innerText = icon; el.classList.add('active'); setTimeout(() => el.classList.remove('active'), 3000); }
+    function openConfirm(title, desc, onConfirm, extra = null) { document.getElementById('confirm-title').innerText = title; document.getElementById('confirm-desc').innerText = desc; const extraBox = document.getElementById('confirm-extra-content'); extraBox.innerHTML = extra || ''; const btn = document.getElementById('confirm-action-btn'); btn.onclick = () => { onConfirm(); closeConfirm(); }; document.getElementById('modal-confirm').style.display = 'flex'; }
+    function closeConfirm() { document.getElementById('modal-confirm').style.display = 'none'; }
+
+    function setGender(g) { userGender = g; const regMale = document.getElementById('g-male'), regFemale = document.getElementById('g-female'), editMale = document.getElementById('eg-male'), editFemale = document.getElementById('eg-female'); if(regMale) regMale.classList.toggle('active', g === 'male'); if(regFemale) regFemale.classList.toggle('active', g === 'female'); if(editMale) editMale.classList.toggle('active', g === 'male'); if(editFemale) editFemale.classList.toggle('active', g === 'female'); }
+    function showAuthScreen(mode) { authMode = mode; document.getElementById('auth-user').value = ""; document.getElementById('auth-pass').value = ""; document.getElementById('auth-title').innerText = mode === 'login' ? 'Вход' : 'Регистрация'; document.getElementById('step-auth-main').classList.add('hidden'); document.getElementById('step-auth-input').classList.remove('hidden'); }
+    function backToMainAuth() { document.getElementById('step-auth-input').classList.add('hidden'); document.getElementById('step-auth-main').classList.remove('hidden'); }
+
+    async function processAuth() {
+        const u = document.getElementById('auth-user').value.trim(), p = document.getElementById('auth-pass').value.trim();
+        if (!u || !p) return showAlert("Заполните поля");
+        currentUsername = u.toLowerCase();
+        const cloudData = await fetchCloudData();
+        const saved = cloudData[currentUsername];
+        if (authMode === 'login') {
+            if (saved) { 
+                if (btoa(p) === saved.password) { 
+                    loadFromData(saved); 
+                    localStorage.setItem('z_logged_user', currentUsername); 
+                    document.getElementById('step-auth-input').classList.add('hidden'); 
+                    finishRegistration(); 
+                } else showAlert("Неверный пароль", "❌"); 
+            } else showAlert("Аккаунт не найден", "🔍");
+        } else {
+            if (saved) showAlert("Username занят", "🚫"); 
+            else { userPass = btoa(p); document.getElementById('step-auth-input').classList.add('hidden'); document.getElementById('step-reg-details').classList.remove('hidden'); }
+        }
+    }
+
+    function goToStepPhoto() { userName = document.getElementById('reg-name').value.trim(); userBirth = document.getElementById('reg-birth').value; if (!userName || !userBirth) return showAlert("Укажите данные"); document.getElementById('welcome-text').innerText = userName; document.getElementById('preview-av').innerText = userName[0]; document.getElementById('step-reg-details').classList.add('hidden'); document.getElementById('step-photo').classList.remove('hidden'); }
+    function finishRegistration() { document.getElementById('step-photo').classList.add('hidden'); document.getElementById('app').style.display = 'block'; localStorage.setItem('z_logged_user', currentUsername); if(chatData.bot.messages.length === 0) { clearChat('bot'); clearChat('mom'); } updateUI(); switchChat('support'); saveData(); }
+
+    async function fetchCloudData() {
+        try {
+            const res = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}/latest`, { headers: { 'X-Master-Key': JSONBIN_KEY } });
+            const json = await res.json(); return json.record || {};
+        } catch (e) { return {}; }
+    }
+
+    async function saveData() { 
+        if (!currentUsername) return; 
+        const allUsers = await fetchCloudData();
+        const data = { userName, currentUsername, password: userPass, userPhoto, userBirth, userGender, botPhoto, momPhoto, botMode, momMode, chatData, friends, friendRequests }; 
+        allUsers[currentUsername] = data;
+        await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY },
+            body: JSON.stringify(allUsers)
+        });
+    }
+
+    async function loadData(u) {
+        const allUsers = await fetchCloudData();
+        if(allUsers[u]) loadFromData(allUsers[u]);
+    }
+
+    function loadFromData(d) {
+        userName = d.userName; currentUsername = d.currentUsername; userPass = d.password; userPhoto = d.userPhoto; userBirth = d.userBirth; userGender = d.userGender; botPhoto = d.botPhoto; momPhoto = d.momPhoto; botMode = d.botMode || 3; momMode = d.momMode || 1; chatData = d.chatData; 
+        friends = d.friends || []; friendRequests = d.friendRequests || [];
+        if(!chatData.support) chatData.support = { name: 'Поддержка Zotchim', avatar: '🛡️', messages: [{text: "Мы всегда рады помочь!", type: "incoming", time: "сейчас"}], type: 'support', unread: 0 };
+        Object.keys(chatData).forEach(k => { if(typeof chatData[k].unread === 'undefined') chatData[k].unread = 0; });
+        renderChatList();
+    }
+
+    function updateUI() { 
+        document.getElementById('side-name').innerText = userName; 
+        const sideAv = document.getElementById('side-av');
+        sideAv.style.backgroundImage = userPhoto ? `url('${userPhoto}')` : ''; sideAv.innerText = userPhoto ? '' : (userName ? userName[0] : '?'); 
+        document.getElementById('edit-name-display').innerText = userName; document.getElementById('edit-username-display').innerText = '@' + currentUsername;
+        if(botPhoto) document.getElementById('list-av-bot').style.backgroundImage = `url('${botPhoto}')`; 
+        if(momPhoto) document.getElementById('list-av-mom').style.backgroundImage = `url('${momPhoto}')`; 
+        document.getElementById('list-status-bot').innerText = `Режим: ${botModes[botMode].status}`; document.getElementById('list-status-mom').innerText = `Режим: ${momModes[momMode].status}`;
+        
+        const adminBtn = document.getElementById('admin-support-item');
+        if(currentUsername === 'horgador') {
+            adminBtn.classList.remove('hidden');
+            document.getElementById('side-admin-badge').style.display = 'inline-block';
+        } else {
+            adminBtn.classList.add('hidden');
+            document.getElementById('side-admin-badge').style.display = 'none';
+        }
+        renderChatList();
+    }
+
+    function startHoldMsg(msgObj, index) {
+        longPressTimer = setTimeout(() => {
+            replyToMsg = msgObj;
+            replyToIndex = index;
+            const bar = document.getElementById('reply-preview-bar');
+            document.getElementById('reply-preview-text').innerText = msgObj.text;
+            document.getElementById('del-msg-btn').style.display = (msgObj.type === 'outgoing') ? 'block' : 'none';
+            document.getElementById('del-msg-btn').onclick = () => deleteLocalMsg(index);
+            bar.style.display = 'flex';
+        }, 600);
+    }
+
+    function deleteLocalMsg(idx) {
+        chatData[currentChat].messages.splice(idx, 1);
+        cancelReply();
+        renderChat();
+        saveData();
+    }
+
+    function cancelHold() { clearTimeout(longPressTimer); }
+    function cancelReply() {
+        replyToMsg = null;
+        replyToIndex = -1;
+        document.getElementById('reply-preview-bar').style.display = 'none';
+    }
+
+    async function deleteChatGlobal(partnerNick) {
+        const cloud = await fetchCloudData();
+        if(chatData[partnerNick]) delete chatData[partnerNick];
+        if(cloud[currentUsername]) delete cloud[currentUsername].chatData[partnerNick];
+        if(cloud[partnerNick] && cloud[partnerNick].chatData[currentUsername]) {
+            delete cloud[partnerNick].chatData[currentUsername];
+        }
+        await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY },
+            body: JSON.stringify(cloud)
+        });
+        if(currentChat === partnerNick) switchChat('support');
+        renderChatList();
+        showAlert("Чат удален везде");
+    }
+
+    async function adminCloseTicket() {
+        if(chatData[currentChat].type !== 'ticket') return;
+        const owner = chatData[currentChat].owner;
+        const cloud = await fetchCloudData();
+        if(cloud['horgador'] && cloud['horgador'].chatData[currentChat]) delete cloud['horgador'].chatData[currentChat];
+        if(chatData[currentChat]) delete chatData[currentChat];
+        if(cloud[owner] && cloud[owner].chatData['support']) {
+            cloud[owner].chatData['support'].messages = [{text: "Мы всегда рады помочь!", type: "incoming", time: "сейчас"}];
+        }
+        await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, {
+            method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY },
+            body: JSON.stringify(cloud)
+        });
+        switchChat('support');
+        renderChatList();
+        renderSupportList();
+        showAlert("Тикет закрыт");
+    }
+
+    function renderChatList() {
+        const list = document.getElementById('main-chat-list');
+        list.innerHTML = `<div class="chat-item ${currentChat === 'support' ? 'active' : ''}" onclick="switchChat('support')"><div class="chat-item-content"><div class="msg-av" style="margin-right:12px">🛡️</div><div><b>Поддержка Zotchim</b><br><span style="font-size:11px; opacity:0.6">Официальная поддержка</span></div></div>${chatData['support'].unread > 0 ? `<div class="unread-badge">${chatData['support'].unread}</div>` : ''}</div>`;
+        Object.keys(chatData).forEach(id => {
+            if(chatData[id].type === 'user') {
+                const item = document.createElement('div');
+                item.className = `chat-item ${currentChat === id ? 'active' : ''}`;
+                item.onclick = () => switchChat(id);
+                const unreadHtml = chatData[id].unread > 0 ? `<div class="unread-badge">${chatData[id].unread}</div>` : '';
+                item.innerHTML = `<div class="chat-item-content"><div class="msg-av" style="margin-right:12px; ${chatData[id].avatar && chatData[id].avatar.startsWith('data') ? `background-image:url(${chatData[id].avatar}); font-size:0;` : ''}">${chatData[id].avatar && chatData[id].avatar.startsWith('data') ? '' : chatData[id].avatar}</div><div><b>${chatData[id].name}</b><br><span style="font-size:11px; opacity:0.6">@${id}</span></div></div>${unreadHtml}`;
+                list.appendChild(item);
+            }
+        });
+        list.innerHTML += `<div style="padding: 20px; text-align: center; color: var(--text-dim); font-size: 13px;">Потяните вниз, чтобы увидеть архив</div>`;
+    }
+
+    function renderSupportList() {
+        const list = supportList;
+        list.innerHTML = `<div class="chat-item" onclick="closeArchiveView()"><div class="chat-item-content"><div class="msg-av" style="margin-right:12px; background: transparent; border:none;">↩</div><div><b>Назад</b><br><span style="font-size:11px; opacity:0.6">К тикетам</span></div></div></div>`;
+        Object.keys(chatData).forEach(id => {
+            if(chatData[id].type === 'ticket') {
+                const item = document.createElement('div');
+                item.className = `chat-item ${currentChat === id ? 'active' : ''}`;
+                item.onclick = () => switchChat(id);
+                const unreadHtml = chatData[id].unread > 0 ? `<div class="unread-badge">${chatData[id].unread}</div>` : '';
+                item.innerHTML = `<div class="chat-item-content"><div class="msg-av" style="margin-right:12px">📩</div><div><b>${chatData[id].name}</b><br><span style="font-size:11px; opacity:0.6">Тикет</span></div></div>${unreadHtml}`;
+                list.appendChild(item);
+            }
+        });
+    }
+
+    function switchChat(chatId) { 
+        if(!chatData[chatId]) return;
+        currentChat = chatId;
+        chatData[chatId].unread = 0;
+        saveData();
+        renderChatList();
+        if(currentUsername === 'horgador' && chatData[chatId].type === 'ticket') renderSupportList();
+        document.getElementById('header-name').innerText = chatData[chatId].name; 
+        const stnBtn = document.getElementById('header-settings-btn');
+        const type = chatData[chatId].type;
+        stnBtn.style.display = (type === 'bot' || (type === 'ticket' && currentUsername === 'horgador') || type === 'user') ? 'block' : 'none';
+        renderChat(); closeAllMenus(); 
+    }
+
+    function renderChat() { 
+        const hist = document.getElementById('chat-history'); 
+        let partnerAv = (currentChat === 'bot') ? botPhoto : (currentChat === 'mom' ? momPhoto : (chatData[currentChat].type === 'user' ? chatData[currentChat].avatar : ''));
+        hist.innerHTML = chatData[currentChat].messages.map((m, index) => { 
+            const isBot = m.type === 'incoming';
+            const photo = isBot ? partnerAv : userPhoto;
+            const letter = isBot ? (chatData[currentChat].avatar && chatData[currentChat].avatar.length < 5 ? chatData[currentChat].avatar : chatData[currentChat].name[0]) : (userName ? userName[0] : '?');
+            const senderId = isBot ? currentChat : currentUsername;
+            const isBotEntity = (senderId === 'bot' || senderId === 'mom' || senderId === 'support');
+            const replyHtml = m.replyTo ? `<div class="reply-box">${m.replyTo}</div>` : '';
+            return `<div class="msg-container ${m.type}" 
+                onmousedown='startHoldMsg(${JSON.stringify(m).replace(/'/g, "&apos;")}, ${index})' 
+                onmouseup='cancelHold()' 
+                ontouchstart='startHoldMsg(${JSON.stringify(m).replace(/'/g, "&apos;")}, ${index})' 
+                ontouchend='cancelHold()'>
+                <div class="msg-av" onclick="${!isBotEntity ? `searchUser('${senderId}')` : ''}" style="${!isBotEntity ? 'cursor:pointer;' : ''} ${photo && photo.startsWith('data') ? `background-image:url(${photo}); font-size:0;` : ''}">${photo && photo.startsWith('data') ? '' : letter}</div>
+                <div class="message">${replyHtml}${m.text}<div class="msg-meta">${m.time}</div></div>
+            </div>`; 
+        }).join(''); 
+        hist.scrollTop = hist.scrollHeight; 
+    }
+
+    async function handleSend() { 
+        const inp = document.getElementById('msg-input'), txt = inp.value.trim(); 
+        if (!txt) return; 
+        const time = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+        const newMsg = { text: txt, type: "outgoing", time: time };
+        if(replyToMsg) { newMsg.replyTo = replyToMsg.text; cancelReply(); }
+        
+        // Локальное обновление
+        chatData[currentChat].messages.push(newMsg); 
+        renderChat(); 
+        inp.value = ""; 
+
+        const cloud = await fetchCloudData();
+        // 1. Обновляем свои данные
+        if(cloud[currentUsername]) cloud[currentUsername].chatData[currentChat] = chatData[currentChat];
+        
+        // 2. Обновляем данные получателя
+        if(currentChat === 'support' && currentUsername !== 'horgador') {
+            if(cloud['horgador']) {
+                const ticketId = `ticket_${currentUsername}`;
+                if(!cloud['horgador'].chatData[ticketId]) cloud['horgador'].chatData[ticketId] = { name: `Поддержка @${currentUsername}`, avatar: '📩', messages: [], type: 'ticket', owner: currentUsername, unread: 0 };
+                cloud['horgador'].chatData[ticketId].messages.push({ ...newMsg, type: "incoming" });
+                cloud['horgador'].chatData[ticketId].unread = (cloud['horgador'].chatData[ticketId].unread || 0) + 1;
+            }
+        } 
+        else if(chatData[currentChat].type === 'ticket') {
+            const userNick = chatData[currentChat].owner;
+            if(cloud[userNick]) {
+                cloud[userNick].chatData['support'].messages.push({ ...newMsg, type: "incoming" });
+                cloud[userNick].chatData['support'].unread = (cloud[userNick].chatData['support'].unread || 0) + 1;
+            }
+        } 
+        else if(chatData[currentChat].type === 'user') {
+            if(cloud[currentChat]) {
+                if(!cloud[currentChat].chatData[currentUsername]) {
+                    cloud[currentChat].chatData[currentUsername] = { name: userName, avatar: userPhoto || (userName ? userName[0] : '?'), messages: [], type: 'user', unread: 0 };
+                }
+                cloud[currentChat].chatData[currentUsername].messages.push({ ...newMsg, type: "incoming" });
+                cloud[currentChat].chatData[currentUsername].unread = (cloud[currentChat].chatData[currentUsername].unread || 0) + 1;
+                // Обновляем аватарку и имя если сменились
+                cloud[currentChat].chatData[currentUsername].avatar = userPhoto || (userName ? userName[0] : '?');
+                cloud[currentChat].chatData[currentUsername].name = userName;
+            }
+        }
+        
+        // Синхронная отправка в облако
+        await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY }, body: JSON.stringify(cloud) });
+        
+        if(chatData[currentChat].type === 'bot') processBotResponse(txt); 
+    }
+
+    function sendSystemNotification(title, body) {
+        if ("Notification" in window && Notification.permission === "granted") new Notification(title, { body: body });
+    }
+
+    async function syncMessages() {
+        const cloud = await fetchCloudData();
+        if(cloud[currentUsername]) {
+            let changed = false, notify = false;
+            
+            // Синхронизируем друзей
+            friends = cloud[currentUsername].friends || [];
+            friendRequests = cloud[currentUsername].friendRequests || [];
+
+            Object.keys(cloud[currentUsername].chatData).forEach(id => {
+                const cloudChat = cloud[currentUsername].chatData[id];
+                const localChat = chatData[id];
+                
+                if (!localChat) {
+                    chatData[id] = cloudChat; 
+                    changed = true; 
+                    if(cloudChat.unread > 0) notify = true;
+                } else if (cloudChat.messages.length !== localChat.messages.length) {
+                    chatData[id].messages = cloudChat.messages;
+                    chatData[id].avatar = cloudChat.avatar; // Обновляем аватарку собеседника
+                    chatData[id].name = cloudChat.name;
+                    
+                    if (id !== currentChat) { 
+                        if(cloudChat.unread > localChat.unread) notify = true; 
+                        chatData[id].unread = cloudChat.unread; 
+                    } else { 
+                        chatData[id].unread = 0; 
+                        // Сразу сбрасываем непрочитанные в облаке
+                        cloud[currentUsername].chatData[id].unread = 0;
+                        setTimeout(() => { const h = document.getElementById('chat-history'); h.scrollTop = h.scrollHeight; }, 100); 
+                    }
+                    changed = true;
+                }
+            });
+
+            if (changed) { 
+                renderChatList(); 
+                if(currentUsername === 'horgador') renderSupportList(); 
+                if(chatData[currentChat]) renderChat(); 
+                if(notify) sendSystemNotification("ZOTCHIM", "Новое сообщение!");
+                // Если сбрасывали непрочитанные, сохраняем это в облако
+                await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY }, body: JSON.stringify(cloud) });
+            }
+        }
+    }
+
+    async function processBotResponse(txt) { 
+        document.getElementById('status-sub').innerText = "печатает..."; 
+        const charPrompt = currentChat === 'bot' ? botModes[botMode].prompt : momModes[momMode].prompt; 
+        const system = `ИНСТРУКЦИЯ: ${charPrompt}. Твой собеседник: ${userName}. БЕЗ МАТА.`; 
+        try { 
+            const res = await fetch("https://openrouter.ai/api/v1/chat/completions", { method: "POST", headers: { "Authorization": `Bearer ${API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ "model": MODEL, "messages": [{ "role": "system", "content": system }, ...chatData[currentChat].messages.slice(-6).map(m => ({role: m.type === 'outgoing' ? 'user' : 'assistant', content: m.text}))] }) }); 
+            const data = await res.json(); 
+            if (data.choices && data.choices[0]) { chatData[currentChat].messages.push({ text: data.choices[0].message.content, type: "incoming", time: new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) }); saveData(); } 
+        } catch (e) { console.error("OR Error", e); } 
+        document.getElementById('status-sub').innerText = "в сети"; renderChat(); 
+    }
+
+    async function searchUser(explicitNick = null) {
+        const val = explicitNick || document.getElementById('search-input').value.trim().replace('@', '').toLowerCase();
+        if(!val) return;
+        const cloud = await fetchCloudData();
+        const found = cloud[val];
+        if(found) {
+            viewingUser = found;
+            document.getElementById('view-name').innerText = found.userName;
+            document.getElementById('view-username').innerText = '@' + found.currentUsername;
+            document.getElementById('view-gender').innerText = 'Пол: ' + (found.userGender === 'male' ? 'Парень' : 'Девушка');
+            document.getElementById('view-birth').innerText = 'Дата рождения: ' + found.userBirth;
+            const av = document.getElementById('view-av');
+            av.style.backgroundImage = found.userPhoto ? `url(${found.userPhoto})` : '';
+            av.innerText = found.userPhoto ? '' : found.userName[0];
+            const adminBox = document.getElementById('admin-profile-controls');
+            adminBox.style.display = (currentUsername === 'horgador' && found.currentUsername !== 'horgador') ? 'flex' : 'none';
+            
+            updateFriendButton(found);
+            document.getElementById('user-profile-view').style.display = 'flex';
+        } else showAlert("Не найден", "🔍");
+    }
+
+    function updateFriendButton(targetUser) {
+        const btn = document.getElementById('friend-action-btn');
+        const targetNick = targetUser.currentUsername;
+        if (targetNick === currentUsername) { btn.style.display = 'none'; return; }
+        btn.style.display = 'block';
+
+        if (friends.includes(targetNick)) {
+            btn.innerText = "Написать";
+            btn.onclick = () => startPrivateChat(targetUser);
+        } else if (targetUser.friendRequests && targetUser.friendRequests.includes(currentUsername)) {
+            btn.innerText = "Запрос отправлен";
+            btn.onclick = () => cancelFriendRequest(targetNick);
+        } else if (friendRequests.includes(targetNick)) {
+            btn.innerText = "Принять запрос";
+            btn.onclick = () => acceptFriendRequest(targetUser);
+        } else {
+            btn.innerText = "Добавить в друзья";
+            btn.onclick = () => sendFriendRequest(targetNick);
+        }
+    }
+
+    async function sendFriendRequest(targetNick) {
+        const cloud = await fetchCloudData();
+        if(!cloud[targetNick].friendRequests) cloud[targetNick].friendRequests = [];
+        if(!cloud[targetNick].friendRequests.includes(currentUsername)) {
+            cloud[targetNick].friendRequests.push(currentUsername);
+            await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY }, body: JSON.stringify(cloud) });
+            showAlert("Запрос отправлен");
+            searchUser(targetNick);
+        }
+    }
+
+    async function cancelFriendRequest(targetNick) {
+        const cloud = await fetchCloudData();
+        cloud[targetNick].friendRequests = (cloud[targetNick].friendRequests || []).filter(u => u !== currentUsername);
+        await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY }, body: JSON.stringify(cloud) });
+        showAlert("Запрос отменен");
+        searchUser(targetNick);
+    }
+
+    async function acceptFriendRequest(targetUser) {
+        const targetNick = targetUser.currentUsername;
+        const cloud = await fetchCloudData();
+        friendRequests = friendRequests.filter(u => u !== targetNick);
+        cloud[currentUsername].friendRequests = friendRequests;
+        if(!friends.includes(targetNick)) friends.push(targetNick);
+        cloud[currentUsername].friends = friends;
+        if(!cloud[targetNick].friends) cloud[targetNick].friends = [];
+        if(!cloud[targetNick].friends.includes(currentUsername)) cloud[targetNick].friends.push(currentUsername);
+        await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY }, body: JSON.stringify(cloud) });
+        showAlert("Теперь вы друзья!");
+        searchUser(targetNick);
+        updateUI();
+    }
+
+    function adminShowAccountInfo() { if(!viewingUser) return; const pass = atob(viewingUser.password); openConfirm("Инфо", `Логин: ${viewingUser.currentUsername}\nПароль: ${pass}`, () => closeConfirm()); }
+    function adminDeleteAccount() { openConfirm("Удаление", `Удалить аккаунт @${viewingUser.currentUsername}?`, async () => { const cloud = await fetchCloudData(); delete cloud[viewingUser.currentUsername]; await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY }, body: JSON.stringify(cloud) }); closeUserProfile(); showAlert("Удалено"); }); }
+    function adminEditUser() { if(!viewingUser) return; document.getElementById('edit-birth-input').value = viewingUser.userBirth; setGender(viewingUser.userGender); document.getElementById('profile-settings-modal').style.display = 'flex'; document.getElementById('save-profile-btn').onclick = async () => { const cloud = await fetchCloudData(); const u = cloud[viewingUser.currentUsername]; u.userBirth = document.getElementById('edit-birth-input').value; u.userGender = userGender; await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY }, body: JSON.stringify(cloud) }); closeProfileSettings(); searchUser(viewingUser.currentUsername); }; }
+    function closeUserProfile() { document.getElementById('user-profile-view').style.display = 'none'; viewingUser = null; }
+    
+    function startPrivateChat(user) { 
+        if(!chatData[user.currentUsername]) { 
+            chatData[user.currentUsername] = { name: user.userName, avatar: user.userPhoto || user.userName[0], messages: [], type: 'user', unread: 0 }; 
+            saveData(); 
+        } 
+        closeUserProfile(); 
+        switchChat(user.currentUsername); 
+    }
+
+    function startCropping(input, target) { if (input.files && input.files[0]) { cropTarget = target; const reader = new FileReader(); reader.onload = (e) => { const img = document.getElementById('cropper-img'); img.src = e.target.result; document.getElementById('cropper-modal').style.display = 'flex'; if (cropper) cropper.destroy(); cropper = new Cropper(img, { aspectRatio: 1, viewMode: 1, autoCropArea: 1 }); }; reader.readAsDataURL(input.files[0]); } }
+    function preConfirm() { if (!cropper) return; tempResult = cropper.getCroppedCanvas({ width: 512, height: 512 }).toDataURL('image/jpeg', 0.8); document.getElementById('confirm-preview').style.backgroundImage = `url('${tempResult}')`; document.getElementById('confirm-modal').style.display = 'flex'; }
+    function finalizePhoto() { if (cropTarget === 'user') userPhoto = tempResult; else if (cropTarget === 'bot') botPhoto = tempResult; else if (cropTarget === 'mom') momPhoto = tempResult; updateUI(); renderChat(); saveData(); document.getElementById('confirm-modal').style.display = 'none'; closeCropper(); }
+    function closeCropper() { document.getElementById('cropper-modal').style.display = 'none'; if(cropper) cropper.destroy(); }
+    function backToCrop() { document.getElementById('confirm-modal').style.display = 'none'; }
+    function toggleSidebar() { document.getElementById('sidebar').classList.toggle('active'); document.getElementById('overlay').style.display = 'block'; }
+    function openProfileSettings() { document.getElementById('edit-birth-input').value = userBirth; setGender(userGender); const preview = document.getElementById('edit-av-preview'); preview.style.backgroundImage = userPhoto ? `url('${userPhoto}')` : ''; preview.innerText = userPhoto ? '' : (userName ? userName[0] : '?'); document.getElementById('profile-settings-modal').style.display = 'flex'; closeAllMenus(); }
+    function closeProfileSettings() { document.getElementById('profile-settings-modal').style.display = 'none'; }
+    function saveProfileChanges() { userBirth = document.getElementById('edit-birth-input').value; updateUI(); saveData(); closeProfileSettings(); }
+    function toggleTheme() { document.body.setAttribute('data-theme', document.body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }
+    function clearChat(target = currentChat) { if(target === 'support' || (chatData[target] && chatData[target].type === 'user')) return; const mode = target === 'bot' ? botMode : momMode; chatData[target].messages = [{ text: target === 'bot' ? botModes[mode].first : momModes[mode].first, type: "incoming", time: "сейчас" }]; renderChat(); saveData(); }
+    function requestLogout() { openConfirm("Выход", "Выйти?", () => { localStorage.removeItem('z_logged_user'); location.reload(); }); }
+    async function requestDeleteAccount() { const extra = `<input type="password" id="delete-confirm-pass" class="auth-input" placeholder="Пароль" style="width: 100%;">`; openConfirm("Удаление", "Введите пароль.", async () => { if (btoa(document.getElementById('delete-confirm-pass').value) === userPass) { const allUsers = await fetchCloudData(); delete allUsers[currentUsername]; await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-Master-Key': JSONBIN_KEY }, body: JSON.stringify(allUsers) }); localStorage.removeItem('z_logged_user'); location.reload(); } else showAlert("Ошибка"); }, extra); }
+    function openModeDrawer() { const list = document.getElementById('mode-options-list'); list.innerHTML = ''; const modes = currentChat === 'bot' ? botModes : momModes; const currentId = currentChat === 'bot' ? botMode : momMode; Object.keys(modes).forEach(id => { const opt = document.createElement('div'); opt.className = `mode-option ${id == currentId ? 'active' : ''}`; opt.innerHTML = `<span>${modes[id].icon} ${modes[id].status}</span> ${id == currentId ? '●' : ''}`; opt.onclick = () => { if(currentChat === 'bot') botMode = id; else momMode = id; closeModeDrawer(); clearChat(); }; list.appendChild(opt); }); document.getElementById('settings-modal').style.display = 'none'; document.getElementById('mode-drawer').classList.add('active'); document.getElementById('overlay').style.display = 'block'; }
+    function closeModeDrawer() { document.getElementById('mode-drawer').classList.remove('active'); document.getElementById('overlay').style.display = 'none'; }
+    function toggleSettings(e) { 
+        e.stopPropagation(); const modal = document.getElementById('settings-modal'); const chat = chatData[currentChat]; let html = '';
+        if (chat.type === 'bot') html = `<div class="setting-item" onclick="openModeDrawer()">🎭 Характер</div><label class="setting-item" style="display:block;">🖼 Сменить фото<input type="file" accept="image/*" style="display:none" onchange="startCropping(this, currentChat)"></label><div class="setting-item" onclick="clearChat()" style="color: var(--danger);">🗑 Очистить</div>`;
+        else if (currentUsername === 'horgador' && chat.type === 'ticket') html = `<div class="setting-item" onclick="searchUser('${chat.owner}')">👤 Профиль юзера</div><div class="setting-item" onclick="adminCloseTicket()" style="color: var(--danger);">⛔ Закрыть тикет</div>`;
+        else if (chat.type === 'user') html = `<div class="setting-item" onclick="searchUser('${currentChat}')">👤 Профиль</div><div class="setting-item" onclick="openConfirm('Удалить чат?', 'Удалится у обоих.', () => deleteChatGlobal('${currentChat}'))" style="color: var(--danger);">🗑 Удалить чат</div>`;
+        modal.innerHTML = html; modal.style.display = 'block'; document.getElementById('overlay').style.display = 'block'; 
+    }
+    function toggleSearch() { document.getElementById('search-container').classList.toggle('active'); }
+    document.getElementById('msg-input').onkeypress = (e) => { if(e.key==='Enter') handleSend(); };
+</script>
+</body>
+</html>
